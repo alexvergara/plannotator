@@ -32,3 +32,7 @@ opencode.json
 plannotator-local
 # Local research/reference docs (not for repo)
 reference/
+
+# Local development scripts (not for upstream)
+scripts/install-local.sh
+._pull_requests
