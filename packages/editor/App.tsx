@@ -712,6 +712,7 @@ const App: React.FC = () => {
             selectedId={selectedAnnotationId}
             onSelect={setSelectedAnnotationId}
             onDelete={handleDeleteAnnotation}
+            onClose={() => setIsPanelOpen(false)}
             shareUrl={shareUrl}
           />
         </div>
