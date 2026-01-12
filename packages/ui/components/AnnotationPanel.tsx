@@ -9,6 +9,7 @@ interface PanelProps {
   blocks: Block[];
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
+  onClose?: () => void;
   selectedId: string | null;
   shareUrl?: string;
 }
@@ -19,6 +20,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
   blocks,
   onSelect,
   onDelete,
+  onClose,
   selectedId,
   shareUrl
 }) => {
@@ -39,16 +41,37 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
   if (!isOpen) return null;
 
   return (
-    <aside className="w-72 border-l border-border/50 bg-card/30 backdrop-blur-sm flex flex-col">
+    <>
+      {/* Mobile backdrop */}
+      <div
+        className="fixed inset-0 bg-black/50 z-40 md:hidden"
+        onClick={onClose}
+      />
+      <aside className="
+        fixed inset-y-0 right-0 w-[85%] max-w-xs z-50
+        md:relative md:inset-auto md:w-72 md:max-w-none md:z-auto
+        border-l border-border/50 bg-card/95 md:bg-card/30 backdrop-blur-sm flex flex-col
+      ">
       {/* Header */}
       <div className="p-3 border-b border-border/50">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Annotations
           </h2>
-          <span className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
-            {annotations.length}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-mono bg-muted px-1.5 py-0.5 rounded text-muted-foreground">
+              {annotations.length}
+            </span>
+            {/* Mobile close button */}
+            <button
+              onClick={onClose}
+              className="md:hidden p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -104,6 +127,7 @@ export const AnnotationPanel: React.FC<PanelProps> = ({
         </div>
       )}
     </aside>
+    </>
   );
 };
 
