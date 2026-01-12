@@ -1,86 +1,84 @@
-# Plannotator
+# CLAUDE.md
 
-A plan review UI for Claude Code that intercepts `ExitPlanMode` via hooks, letting users approve or request changes with annotated feedback.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Project Structure
+## Overview
 
-```
-plannotator/
-├── apps/
-│   ├── hook/                     # Claude Code plugin
-│   │   ├── .claude-plugin/plugin.json
-│   │   ├── hooks/hooks.json      # PermissionRequest hook config
-│   │   ├── server/index.ts       # Entry point (reads stdin, outputs decision)
-│   │   └── dist/index.html       # Built single-file app
-│   └── opencode-plugin/          # OpenCode plugin
-│       ├── index.ts              # Plugin entry with submit_plan tool
-│       └── plannotator.html      # Built single-file app (copied from hook)
-├── packages/
-│   ├── server/                   # Shared server implementation
-│   │   ├── index.ts              # startPlannotatorServer(), handleServerReady()
-│   │   ├── storage.ts            # Plan saving to disk (getPlanDir, savePlan, etc.)
-│   │   ├── remote.ts             # isRemoteSession(), getServerPort()
-│   │   ├── browser.ts            # openBrowser()
-│   │   ├── integrations.ts       # Obsidian, Bear integrations
-│   │   └── project.ts            # Project name detection for tags
-│   ├── ui/                       # Shared React components
-│   │   ├── components/           # Viewer, Toolbar, Settings, etc.
-│   │   ├── utils/                # parser.ts, sharing.ts, storage.ts, planSave.ts, agentSwitch.ts
-│   │   ├── hooks/                # useSharing.ts
-│   │   └── types.ts
-│   └── editor/                   # Main App.tsx
-├── .claude-plugin/marketplace.json  # For marketplace install
-└── legacy/                       # Old pre-monorepo code (reference only)
-```
+Plannotator is a plan review UI for Claude Code that intercepts `ExitPlanMode` via hooks, letting users approve or request changes with annotated feedback. It also supports OpenCode.
 
-## Installation
-
-**Via plugin marketplace** (when repo is public):
-
-```
-/plugin marketplace add backnotprop/plannotator
-```
-
-**Local testing:**
+## Commands
 
 ```bash
+bun install              # Install dependencies
+
+# Development
+bun run dev:hook         # Hook server (port 3000)
+bun run dev:portal       # Portal editor for share.plannotator.ai
+bun run dev:marketing    # Marketing site for plannotator.ai
+
+# Build
+bun run build:hook       # Single-file HTML for hook → apps/hook/dist/index.html
+bun run build:opencode   # OpenCode plugin build
+bun run build            # Build both hook and opencode
+
+# Test
+bun test                           # Run all tests
+bun test packages/server           # Run tests in specific package
+bun test packages/server/project   # Run specific test file
+
+# Local plugin testing
 claude --plugin-dir ./apps/hook
 ```
 
-## Environment Variables
+## Architecture
 
-| Variable | Description |
-|----------|-------------|
-| `PLANNOTATOR_REMOTE` | Set to `1` or `true` for remote mode (devcontainer, SSH). Uses fixed port and skips browser open. |
-| `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. |
-| `PLANNOTATOR_BROWSER` | Custom browser to open plans in. macOS: app name or path. Linux/Windows: executable path. |
+### Monorepo Structure (Bun workspaces)
 
-**Legacy:** `SSH_TTY` and `SSH_CONNECTION` are still detected. Prefer `PLANNOTATOR_REMOTE=1` for explicit control.
+**Apps** (deployable endpoints):
+- `apps/hook/` - Claude Code plugin. Entry: `server/index.ts` reads stdin, starts ephemeral Bun server, outputs JSON decision to stdout
+- `apps/opencode-plugin/` - OpenCode plugin with `submit_plan` tool
+- `apps/portal/` - Share portal at share.plannotator.ai
+- `apps/marketing/` - Marketing site at plannotator.ai
 
-**Devcontainer/SSH usage:**
-```bash
-export PLANNOTATOR_REMOTE=1
-export PLANNOTATOR_PORT=9999
-```
+**Packages** (shared code):
+- `packages/server/` - Shared Bun server: `startPlannotatorServer()`, plan storage, browser opening, Obsidian/Bear integrations
+- `packages/ui/` - React components (Viewer, Toolbar, Settings), types, and utilities (parser, sharing, storage)
+- `packages/editor/` - Main `App.tsx` used by hook and portal apps
 
-## Hook Flow
+### Hook Flow
 
 ```
 Claude calls ExitPlanMode
         ↓
-PermissionRequest hook fires
+PermissionRequest hook fires → apps/hook/server/index.ts
         ↓
 Bun server reads plan from stdin JSON (tool_input.plan)
         ↓
-Server starts on random port, opens browser
+startPlannotatorServer() starts on random port, opens browser
         ↓
-User reviews plan, optionally adds annotations
+User reviews plan, adds annotations
         ↓
 Approve → stdout: {"hookSpecificOutput":{"decision":{"behavior":"allow"}}}
 Deny    → stdout: {"hookSpecificOutput":{"decision":{"behavior":"deny","message":"..."}}}
 ```
 
-## Server API
+### Key Types (packages/ui/types.ts)
+
+- `Block` - Parsed markdown unit (heading, paragraph, code, list-item, blockquote, hr)
+- `Annotation` - User feedback on a text selection (DELETION, INSERTION, REPLACEMENT, COMMENT, GLOBAL_COMMENT)
+- `EditorMode` - selection | redline
+
+### Important Patterns
+
+**Single-file HTML builds**: The hook embeds the entire React app as a single HTML file using `vite-plugin-singlefile`. The built file is imported at compile time: `import indexHtml from "../dist/index.html" with { type: "text" }`.
+
+**Cookie-based settings**: Uses cookies instead of localStorage because each hook invocation runs on a random port. See `packages/ui/utils/storage.ts`.
+
+**Text highlighting**: Uses `web-highlighter` library for normal text. Code blocks use manual `<mark>` wrapping since web-highlighter can't select inside `<pre>`.
+
+**URL sharing**: Plans + annotations are compressed via deflate and stored in URL hash. See `packages/ui/utils/sharing.ts`.
+
+## Server API (packages/server/index.ts)
 
 | Endpoint              | Method | Purpose                                    |
 | --------------------- | ------ | ------------------------------------------ |
@@ -91,143 +89,11 @@ Deny    → stdout: {"hookSpecificOutput":{"decision":{"behavior":"deny","messag
 | `/api/upload`         | POST   | Upload image, returns temp path            |
 | `/api/obsidian/vaults`| GET    | Detect available Obsidian vaults           |
 
-**Location:** `packages/server/index.ts`
+## Environment Variables
 
-Both plugins use `startPlannotatorServer()` from `packages/server`. Port is random locally or fixed (`19432`) in remote mode.
-
-## Data Types
-
-**Location:** `packages/ui/types.ts`
-
-```typescript
-enum AnnotationType {
-  DELETION = "DELETION",
-  INSERTION = "INSERTION",
-  REPLACEMENT = "REPLACEMENT",
-  COMMENT = "COMMENT",
-  GLOBAL_COMMENT = "GLOBAL_COMMENT",
-}
-
-interface Annotation {
-  id: string;
-  blockId: string;
-  startOffset: number;
-  endOffset: number;
-  type: AnnotationType;
-  text?: string; // For comment/replacement/insertion
-  originalText: string; // The selected text
-  createdA: number; // Timestamp
-  author?: string; // Tater identity
-  startMeta?: { parentTagName; parentIndex; textOffset };
-  endMeta?: { parentTagName; parentIndex; textOffset };
-}
-
-interface Block {
-  id: string;
-  type: "paragraph" | "heading" | "blockquote" | "list-item" | "code" | "hr";
-  content: string;
-  level?: number; // For headings (1-6)
-  language?: string; // For code blocks
-  order: number;
-  startLine: number;
-}
-```
-
-## Markdown Parser
-
-**Location:** `packages/ui/utils/parser.ts`
-
-`parseMarkdownToBlocks(markdown)` splits markdown into Block objects. Handles:
-
-- Headings (`#`, `##`, etc.)
-- Code blocks (``` with language extraction)
-- List items (`-`, `*`, `1.`)
-- Blockquotes (`>`)
-- Horizontal rules (`---`)
-- Paragraphs (default)
-
-`exportDiff(blocks, annotations)` generates human-readable feedback for Claude.
-
-## Annotation System
-
-**Selection mode:** User selects text → toolbar appears → choose annotation type
-**Redline mode:** User selects text → auto-creates DELETION annotation
-
-Text highlighting uses `web-highlighter` library. Code blocks use manual `<mark>` wrapping (web-highlighter can't select inside `<pre>`).
-
-## URL Sharing
-
-**Location:** `packages/ui/utils/sharing.ts`, `packages/ui/hooks/useSharing.ts`
-
-Shares full plan + annotations via URL hash using deflate compression.
-
-**Payload format:**
-
-```typescript
-interface SharePayload {
-  p: string; // Plan markdown
-  a: ShareableAnnotation[]; // Compact annotations
-}
-
-type ShareableAnnotation =
-  | ["D", string, string | null] // [type, original, author]
-  | ["R", string, string, string | null] // [type, original, replacement, author]
-  | ["C", string, string, string | null] // [type, original, comment, author]
-  | ["I", string, string, string | null] // [type, context, newText, author]
-  | ["G", string, string | null]; // [type, comment, author] - global comment
-```
-
-**Compression pipeline:**
-
-1. `JSON.stringify(payload)`
-2. `CompressionStream('deflate-raw')`
-3. Base64 encode
-4. URL-safe: replace `+/=` with `-_`
-
-**On load from shared URL:**
-
-1. Parse hash, decompress, restore annotations
-2. Find text positions in rendered DOM via text search
-3. Apply `<mark>` highlights
-4. Clear hash from URL (prevents re-parse on refresh)
-
-## Settings Persistence
-
-**Location:** `packages/ui/utils/storage.ts`, `planSave.ts`, `agentSwitch.ts`
-
-Uses cookies (not localStorage) because each hook invocation runs on a random port. Settings include identity, plan saving (enabled/custom path), and agent switching (OpenCode only).
-
-## Syntax Highlighting
-
-Code blocks use bundled `highlight.js`. Language is extracted from fence (```rust) and applied as `language-{lang}`class. Each block highlighted individually via`hljs.highlightElement()`.
-
-## Requirements
-
-- Bun runtime
-- Claude Code with plugin/hooks support, or OpenCode
-- Cross-platform: macOS (`open`), Linux (`xdg-open`), Windows (`start`)
-
-## Development
-
-```bash
-bun install
-
-# Run any app
-bun run dev:hook       # Hook server
-bun run dev:portal     # Portal editor
-bun run dev:marketing  # Marketing site
-```
-
-## Build
-
-```bash
-bun run build:hook       # Single-file HTML for hook server
-bun run build:portal     # Static build for share.plannotator.ai
-bun run build:marketing  # Static build for plannotator.ai
-```
-
-## Test plugin locally
-
-```
-claude --plugin-dir ./apps/hook
-```
+| Variable | Description |
+|----------|-------------|
+| `PLANNOTATOR_REMOTE` | Set to `1` for remote mode (devcontainer, SSH). Uses fixed port, skips browser open. |
+| `PLANNOTATOR_PORT` | Fixed port. Default: random locally, `19432` for remote. |
+| `PLANNOTATOR_HOST` | Host/IP to bind to. Default: `localhost`. Use `0.0.0.0` for all interfaces (LAN access). |
+| `PLANNOTATOR_BROWSER` | Custom browser to open plans in. |
