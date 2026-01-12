@@ -30,6 +30,7 @@ Interactive Plan Review for AI Coding Agents. Mark up and refine your plans usin
 
  - Attach and annotate images with your feedback (pen, arrow, circle tools)
  - Auto-save approved plans to [Obsidian](https://obsidian.md/) and [Bear Notes](https://bear.app/)
+ - Mobile-friendly UI: review plans on your phone with touch-optimized annotation panel
 
 ## Install for Claude Code
 
