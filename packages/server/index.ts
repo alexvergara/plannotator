@@ -10,7 +10,7 @@
  */
 
 import { mkdirSync } from "fs";
-import { isRemoteSession, getServerPort } from "./remote";
+import { isRemoteSession, getServerPort, getServerHost, getUrlHost } from "./remote";
 import { openBrowser } from "./browser";
 import {
   detectObsidianVaults,
@@ -27,7 +27,7 @@ import {
 } from "./storage";
 
 // Re-export utilities
-export { isRemoteSession, getServerPort } from "./remote";
+export { isRemoteSession, getServerPort, getServerHost, getUrlHost } from "./remote";
 export { openBrowser } from "./browser";
 export * from "./integrations";
 export * from "./storage";
@@ -84,6 +84,7 @@ export async function startPlannotatorServer(
 
   const isRemote = isRemoteSession();
   const configuredPort = getServerPort();
+  const configuredHost = getServerHost();
 
   // Generate slug for potential saving (actual save happens on decision)
   const slug = generateSlug(plan);
@@ -111,6 +112,7 @@ export async function startPlannotatorServer(
     try {
       server = Bun.serve({
         port: configuredPort,
+        hostname: configuredHost,
 
         async fetch(req) {
           const url = new URL(req.url);
@@ -298,7 +300,7 @@ export async function startPlannotatorServer(
     throw new Error("Failed to start server");
   }
 
-  const serverUrl = `http://localhost:${server.port}`;
+  const serverUrl = `http://${getUrlHost()}:${server.port}`;
 
   // Notify caller that server is ready
   if (onReady) {
